@@ -1,0 +1,2357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cat Combat Power 3D • Tower Defense & Lobby</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 15%, #1e1b4b 0%, #0f172a 45%, #020617 100%);
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.04); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(192,132,252,0.45); border-radius: 999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(192,132,252,0.75); }
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- ===================================================================== -->
+  <!-- LOBBY HUD OVERLAY                                                     -->
+  <!-- ===================================================================== -->
+  <div id="lobby-hud" class="fixed inset-0 z-30 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+    <!-- Top Lobby Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="glass rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-pink-500 flex items-center justify-center text-2xl shadow-lg">
+          🐾
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-black tracking-tight text-white leading-tight">
+            Cat Combat Power 3D
+          </h1>
+          <div class="flex items-center gap-2 text-[10px] font-bold text-purple-200/90">
+            <span>Unlocked: <span id="lobby-unlock-count" class="text-amber-300">2 / 9</span></span>
+            <span>•</span>
+            <span>Drag to Orbit • Scroll to Zoom</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-2">
+          <span class="text-lg">💰</span>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-purple-200/80 font-semibold">Lobby Coins</div>
+            <div id="lobby-coins" class="text-sm sm:text-base font-black text-amber-300 leading-none">100</div>
+          </div>
+        </div>
+        <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-2 border border-cyan-400/40">
+          <span class="text-lg">🐟</span>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-cyan-200/90 font-semibold">Fish Treats</div>
+            <div id="lobby-fish" class="text-sm sm:text-base font-black text-cyan-300 leading-none">5</div>
+          </div>
+          <button id="btn-buy-fish" class="ml-1 rounded-lg px-2 py-1 text-[10px] font-black bg-cyan-500/25 border border-cyan-300/50 text-cyan-100 hover:bg-cyan-500/45 transition cursor-pointer" title="Buy 2 Fish Treats for 20 Lobby Coins">
+            +2
+          </button>
+        </div>
+        <button id="lobby-btn-wire" class="glass rounded-xl px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-purple-500/30 transition cursor-pointer" title="Toggle Wireframe Mesh Overlay">
+          🕸 Mesh
+        </button>
+        <button id="lobby-btn-mute" class="glass rounded-xl px-3 py-2 text-xs font-bold text-white hover:bg-purple-500/30 transition cursor-pointer" title="Toggle Sound">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Lobby Navigation + Active Minigame Banner Under Icons -->
+    <div class="flex flex-col items-center gap-2.5">
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pointer-events-auto">
+        <button id="nav-play" class="rounded-2xl px-5 py-3 text-sm font-black text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 shadow-lg shadow-emerald-500/30 hover:scale-105 active:scale-95 transition border border-emerald-200/50 cursor-pointer flex items-center gap-2">
+          <span>⚔️</span><span>PLAY (Modes)</span>
+        </button>
+        <button id="nav-games" class="glass rounded-2xl px-4 py-3 text-sm font-black text-amber-200 hover:bg-amber-500/25 border border-amber-400/50 hover:scale-105 active:scale-95 transition cursor-pointer flex items-center gap-2">
+          <span>🎮</span><span>Cat Games</span>
+        </button>
+        <button id="nav-quests" class="glass rounded-2xl px-4 py-3 text-sm font-black text-purple-200 hover:bg-purple-500/30 border border-purple-400/50 hover:scale-105 active:scale-95 transition cursor-pointer flex items-center gap-2">
+          <span>📜</span><span>Quests</span>
+          <span id="quest-badge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-black">!</span>
+        </button>
+        <button id="nav-collection" class="glass rounded-2xl px-4 py-3 text-sm font-black text-pink-200 hover:bg-pink-500/25 border border-pink-400/50 hover:scale-105 active:scale-95 transition cursor-pointer flex items-center gap-2">
+          <span>🐱</span><span>Cats</span>
+        </button>
+      </div>
+
+      <!-- Active Minigame Banner (Placed UNDER the lobby icons) -->
+      <div id="minigame-banner" class="hidden pointer-events-auto glass rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-3 border border-amber-300/60 pop-in">
+        <div class="text-center sm:text-left">
+          <div id="mg-title" class="text-xs sm:text-sm font-black text-amber-300">Laser Pointer Chase</div>
+          <div id="mg-hint" class="text-[10px] text-purple-100/90">Move mouse / touch across the island — your cats chase it!</div>
+        </div>
+        <div class="flex items-center gap-2.5 text-xs font-black">
+          <span class="px-2.5 py-1 rounded-xl bg-black/40 border border-white/15 text-cyan-300">⏱ <span id="mg-timer">25</span>s</span>
+          <span class="px-2.5 py-1 rounded-xl bg-black/40 border border-white/15 text-amber-300">⭐ <span id="mg-score">0</span></span>
+          <button id="mg-stop" class="rounded-xl px-3 py-1 bg-rose-500/30 border border-rose-300/50 text-rose-100 hover:bg-rose-500/50 transition cursor-pointer">
+            Stop
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALS (Modes, Games, Quests, Collection, End, Unlock)                -->
+  <!-- ===================================================================== -->
+
+  <!-- Modes Modal -->
+  <div id="modal-modes" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-5 max-w-3xl w-full max-h-[85vh] flex flex-col border-2 border-emerald-400/60 pop-in">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-xl font-black text-white">⚔️ Choose Battle Mode</h2>
+          <p class="text-xs text-purple-200/80">Every mode is tough and has its own special mouse mutation mechanic!</p>
+        </div>
+        <button data-close="modal-modes" class="text-purple-200 hover:text-white text-xl font-black cursor-pointer">✕</button>
+      </div>
+      <div id="modes-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto custom-scroll pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Lobby Cat Games Modal -->
+  <div id="modal-games" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-5 max-w-3xl w-full max-h-[85vh] flex flex-col border-2 border-amber-400/60 pop-in">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-xl font-black text-white">🎮 Lobby Cat Games (5 Games)</h2>
+          <p class="text-xs text-purple-200/80">Your 3D unlocked cats actively play every game right alongside you!</p>
+        </div>
+        <button data-close="modal-games" class="text-purple-200 hover:text-white text-xl font-black cursor-pointer">✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto custom-scroll pr-1">
+        <button data-game="laser" class="glass rounded-2xl p-4 text-left hover:bg-rose-500/20 border border-rose-400/40 transition cursor-pointer">
+          <div class="text-3xl mb-1">🔴</div>
+          <div class="font-black text-white text-sm">Laser Pointer Chase</div>
+          <div class="text-[11px] text-purple-200/80 mt-1">Guide the glowing laser across the island while your cats sprint and pounce to score!</div>
+        </button>
+        <button data-game="whack" class="glass rounded-2xl p-4 text-left hover:bg-amber-500/20 border border-amber-400/40 transition cursor-pointer">
+          <div class="text-3xl mb-1">🐭</div>
+          <div class="font-black text-white text-sm">Mouse Whack</div>
+          <div class="text-[11px] text-purple-200/80 mt-1">Sneaky mice pop up on the island. Tap them or let your cats pounce them for coins!</div>
+        </button>
+        <button data-game="fish" class="glass rounded-2xl p-4 text-left hover:bg-cyan-500/20 border border-cyan-400/40 transition cursor-pointer">
+          <div class="text-3xl mb-1">🐟</div>
+          <div class="font-black text-white text-sm">Fish Treat Toss</div>
+          <div class="text-[11px] text-purple-200/80 mt-1">Fish fall from the sky! Catch them to earn healing <b>Fish Treats</b> & Lobby Coins.</div>
+        </button>
+        <button data-game="yarn" class="glass rounded-2xl p-4 text-left hover:bg-fuchsia-500/20 border border-fuchsia-400/40 transition cursor-pointer">
+          <div class="text-3xl mb-1">🧶</div>
+          <div class="font-black text-white text-sm">Yarn Ball Bounce</div>
+          <div class="text-[11px] text-purple-200/80 mt-1">Tap giant neon yarn balls to bounce them while your cats bat them across the island!</div>
+        </button>
+        <button data-game="ring" class="glass rounded-2xl p-4 text-left hover:bg-emerald-500/20 border border-emerald-400/40 transition cursor-pointer">
+          <div class="text-3xl mb-1">⭕</div>
+          <div class="font-black text-white text-sm">Ring Hop Dash</div>
+          <div class="text-[11px] text-purple-200/80 mt-1">Glowing neon rings appear on the island—your cats dash through them (tap for bonus!).</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quests Modal -->
+  <div id="modal-quests" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-5 max-w-2xl w-full max-h-[85vh] flex flex-col border-2 border-purple-400/60 pop-in">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-xl font-black text-white">📜 Quests & Cat Unlocks</h2>
+          <p class="text-xs text-purple-200/80">Start with 1★ & 2★ cats. Finish quests to unlock 3★ → 9★ Dragon Li + Fish Treats!</p>
+        </div>
+        <button data-close="modal-quests" class="text-purple-200 hover:text-white text-xl font-black cursor-pointer">✕</button>
+      </div>
+      <div id="quests-list" class="space-y-2.5 overflow-y-auto custom-scroll pr-1 flex-1"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-white/10">
+        <button id="btn-demo-unlock" class="rounded-xl px-3 py-1.5 text-[11px] font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/35 cursor-pointer">
+          Demo: Unlock All Cats
+        </button>
+        <button id="btn-reset-progress" class="rounded-xl px-3 py-1.5 text-[11px] font-bold bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/35 cursor-pointer">
+          Reset Progress
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cat Collection Modal -->
+  <div id="modal-collection" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-5 max-w-3xl w-full max-h-[85vh] flex flex-col border-2 border-pink-400/60 pop-in">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-black text-white">🐱 Cat Collection & Combat Index</h2>
+        <button data-close="modal-collection" class="text-purple-200 hover:text-white text-xl font-black cursor-pointer">✕</button>
+      </div>
+      <!-- Tabs -->
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <button id="tab-col-units" class="glass rounded-xl px-3.5 py-1.5 text-xs font-black text-white bg-purple-500/40 border-purple-300/70 cursor-pointer">
+          ⚔️ Battle Units (1★ → 9★)
+        </button>
+        <button id="tab-col-pyramid" class="glass rounded-xl px-3.5 py-1.5 text-xs font-black text-amber-200 hover:bg-amber-500/25 border-amber-400/40 cursor-pointer">
+          🏛️ Combat Index Pyramid (English)
+        </button>
+      </div>
+      <div id="collection-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto custom-scroll pr-1"></div>
+      <div id="combat-pyramid" class="hidden overflow-y-auto custom-scroll pr-1 space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BATTLE HUD OVERLAY                                                    -->
+  <!-- ===================================================================== -->
+  <div id="battle-hud" class="fixed inset-0 z-30 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-4">
+    <!-- Top Battle Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <button id="btn-to-lobby" class="glass rounded-xl px-3 py-2 text-xs font-black text-purple-100 hover:bg-purple-500/30 transition cursor-pointer">
+          🏠 Lobby
+        </button>
+        <div class="glass rounded-2xl px-3.5 py-1.5 flex items-center gap-2">
+          <span class="text-base">💰</span>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-purple-200/80 font-semibold">Coins</div>
+            <div id="hud-coins" class="text-sm sm:text-base font-black text-amber-300 leading-none">230</div>
+          </div>
+        </div>
+        <div class="glass rounded-2xl px-3.5 py-1.5 flex items-center gap-2 border border-cyan-400/40">
+          <span class="text-base">🐟</span>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-cyan-200/90 font-semibold">Fish (Heal)</div>
+            <div id="hud-fish" class="text-sm sm:text-base font-black text-cyan-300 leading-none">5</div>
+          </div>
+        </div>
+        <div class="glass rounded-2xl px-3.5 py-1.5 flex items-center gap-2">
+          <span class="text-base">❤️</span>
+          <div>
+            <div class="text-[9px] uppercase tracking-wider text-purple-200/80 font-semibold">Lives</div>
+            <div id="hud-lives" class="text-sm sm:text-base font-black text-rose-400 leading-none">20</div>
+          </div>
+        </div>
+        <div class="glass rounded-2xl px-3.5 py-1.5">
+          <div id="hud-mode-label" class="text-[9px] uppercase tracking-wider text-cyan-300 font-black">CLASSIC</div>
+          <div id="hud-wave" class="text-sm sm:text-base font-black text-white leading-none">0 / 10</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-wave" class="rounded-xl px-4 py-2 text-xs font-black text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 disabled:opacity-50 cursor-pointer shadow-lg">
+          ▶ Start Wave
+        </button>
+        <button id="btn-speed" class="glass rounded-xl px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/20 cursor-pointer">
+          1x
+        </button>
+        <button id="btn-wire" class="glass rounded-xl px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-purple-500/30 cursor-pointer">
+          🕸 Mesh
+        </button>
+        <button id="btn-mute" class="glass rounded-xl px-3 py-2 text-xs font-bold text-white hover:bg-purple-500/30 cursor-pointer">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Area: Cat Inspector + Build Dock -->
+    <div class="flex flex-col items-center gap-2">
+      <!-- Selected Cat Inspector -->
+      <div id="inspector" class="hidden pointer-events-auto glass rounded-2xl p-3 w-full max-w-md border border-cyan-400/50 pop-in">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <div id="insp-name" class="text-sm font-black text-white">Siamese Cat</div>
+            <div id="insp-stars" class="text-[11px] text-amber-300 font-bold">★</div>
+          </div>
+          <div class="text-right text-[11px] font-bold">
+            <div class="text-emerald-300">HP <span id="insp-hp">120 / 120</span></div>
+            <div class="text-cyan-300">DMG <span id="insp-dmg">18</span> • RNG <span id="insp-rng">2.8</span></div>
+          </div>
+        </div>
+        <button id="btn-upgrade" class="w-full mb-1.5 rounded-xl py-2 text-xs font-black text-white bg-gradient-to-r from-fuchsia-500 to-amber-500 hover:brightness-110 disabled:opacity-45 cursor-pointer">
+          ⬆ Upgrade / Evolve (<span id="insp-up-cost">90</span> 💰)
+        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-heal" class="glass rounded-xl py-1.5 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-45 cursor-pointer">
+            🐟 Heal (<span id="insp-heal-cost">1 🐟</span>)
+          </button>
+          <button id="btn-sell" class="glass rounded-xl py-1.5 text-[10px] font-black text-rose-300 hover:bg-rose-500/20 cursor-pointer">
+            💰 Sell (+<span id="insp-sell">40</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Cat Build Dock -->
+      <div id="cat-dock" class="pointer-events-auto flex items-center gap-2 overflow-x-auto custom-scroll max-w-full px-2 py-1.5 glass rounded-2xl"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden">
+    <div id="toast-text" class="glass rounded-2xl px-4 py-2 text-xs font-black text-amber-200 border border-amber-400/50 shadow-xl"></div>
+  </div>
+
+  <!-- Battle End Modal -->
+  <div id="end-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-6 max-w-sm w-full text-center border-2 border-amber-400/60 pop-in">
+      <div id="end-emoji" class="text-5xl mb-2">🏆</div>
+      <h2 id="end-title" class="text-2xl font-black text-white">Victory!</h2>
+      <p id="end-desc" class="text-sm text-purple-200 mt-1 mb-5">Your cats protected the island!</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="btn-restart" class="rounded-xl py-2.5 text-sm font-black text-white bg-gradient-to-r from-emerald-500 to-teal-500 cursor-pointer">
+          Play Again
+        </button>
+        <button id="btn-end-lobby" class="glass rounded-xl py-2.5 text-sm font-black text-purple-100 hover:bg-purple-500/30 cursor-pointer">
+          🏠 Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cat Unlocked Modal -->
+  <div id="unlock-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass rounded-3xl p-6 max-w-sm w-full text-center border-2 border-yellow-300/70 pop-in">
+      <div class="text-5xl mb-2">🎉</div>
+      <div class="text-[10px] uppercase tracking-[0.25em] text-amber-300 font-black">New Cat Unlocked!</div>
+      <h2 id="unlock-name" class="text-2xl font-black text-white mt-1">Cat Name</h2>
+      <div id="unlock-stars" class="text-lg text-amber-300 my-1">★★★</div>
+      <p id="unlock-desc" class="text-xs text-purple-100/90 mb-5"></p>
+      <button id="btn-unlock-ok" class="w-full rounded-xl py-2.5 text-sm font-black text-slate-900 bg-gradient-to-r from-amber-300 to-yellow-400 cursor-pointer">
+        Awesome!
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- GAME ENGINE (Three.js + Web Audio + Procedural Textures + Logic)      -->
+  <!-- ===================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // 1. DATA DEFINITIONS
+    // -----------------------------------------------------------------------
+    const CAT_TIERS = [
+      { tier: 1, stars: 1, name: 'Siamese Cat',         cost: 60,   dmg: 18,  range: 2.8, fireRate: 1.0,  hp: 130, color: 0xe6d5b8, accent: 0x3e2723, eyeColor: 0x38bdf8, desc: 'Agile rookie with crisp blue eyes and quick paw swipes.' },
+      { tier: 2, stars: 2, name: 'British Shorthair',   cost: 100,  dmg: 28,  range: 3.0, fireRate: 1.1,  hp: 190, color: 0x7c8b99, accent: 0x52606d, eyeColor: 0xf59e0b, desc: 'Sturdy blue-grey defender with dense plush fur.' },
+      { tier: 3, stars: 3, name: 'American Shorthair',  cost: 150,  dmg: 40,  range: 3.2, fireRate: 1.25, hp: 240, color: 0xcbd5e1, accent: 0x334155, eyeColor: 0x10b981, desc: 'Fast silver-striped hunter that slashes rapidly.' },
+      { tier: 4, stars: 4, name: 'Lion Cat',            cost: 220,  dmg: 58,  range: 3.4, fireRate: 1.2,  hp: 310, color: 0xf8fafc, accent: 0xe2e8f0, eyeColor: 0x06b6d4, desc: 'Majestic white fluff with fierce radiant claws.' },
+      { tier: 5, stars: 5, name: 'Calico Cat',          cost: 300,  dmg: 80,  range: 3.6, fireRate: 1.35, hp: 380, color: 0xfafafa, accent: 0xea580c, eyeColor: 0xfacc15, desc: 'Three-color tactician with blazing combo scratches.' },
+      { tier: 6, stars: 6, name: 'Black Cat (Mystic)',  cost: 420,  dmg: 112, range: 3.9, fireRate: 1.45, hp: 460, color: 0x1e293b, accent: 0x6366f1, eyeColor: 0xa855f7, desc: 'Shadow guardian channeling neon mystic energy.' },
+      { tier: 7, stars: 7, name: 'Orange Tabby',        cost: 560,  dmg: 155, range: 4.1, fireRate: 1.35, hp: 580, color: 0xf97316, accent: 0xc2410c, eyeColor: 0xfef08a, desc: 'Heavyweight powerhouse that hits like a meteor.' },
+      { tier: 8, stars: 8, name: 'Cow Cat (Tuxedo)',    cost: 740,  dmg: 215, range: 4.4, fireRate: 1.55, hp: 700, color: 0xf1f5f9, accent: 0x0f172a, eyeColor: 0x22d3ee, desc: 'Hyper-active tuxedo legend with double-swipe fury.' },
+      { tier: 9, stars: 9, name: 'Dragon Li (Li Hua)',  cost: 980,  dmg: 310, range: 4.9, fireRate: 1.75, hp: 900, color: 0xa16207, accent: 0x451a03, eyeColor: 0xfde047, desc: 'Supreme Grandmaster! Crowned apex predator of cats.' }
+    ];
+
+    const COMBAT_PYRAMID = [
+      { rank: 'Grandmaster Tier', subtitle: 'Wins Without Fighting', color: 'from-amber-400/30 via-yellow-300/20 to-amber-500/30 border-yellow-300/70', badge: '👑 S+', cats: ['Dragon Li (Li Hua)'] },
+      { rank: 'Master Tier', subtitle: 'Chaos & Accident Zone', color: 'from-fuchsia-500/25 to-purple-500/25 border-fuchsia-400/60', badge: '🥈 S', cats: ['Cow Cat (Tuxedo)', 'Black Cat (Mystic)', 'Orange Tabby'] },
+      { rank: 'High Tier', subtitle: 'Rational Fighters', color: 'from-cyan-500/25 to-blue-500/25 border-cyan-400/55', badge: '🥉 A', cats: ['Tiger Tabby', 'Calico Cat', 'Bengal Leopard Cat'] },
+      { rank: 'Mid Tier', subtitle: 'Never Gives Up', color: 'from-emerald-500/20 to-teal-500/20 border-emerald-400/50', badge: 'B', cats: ['Lion Cat', 'Siamese Cat', 'Abyssinian Cat', 'American Curl'] },
+      { rank: 'Low Tier', subtitle: 'Too Lazy to Fight', color: 'from-slate-500/25 to-purple-900/30 border-slate-400/45', badge: 'C', cats: ['Silver Shaded', 'Golden Shaded', 'British Blue', 'Maine Coon'] },
+      { rank: 'Participation Award', subtitle: 'Cute Bronze Rookies', color: 'from-orange-500/20 to-amber-900/30 border-orange-400/40', badge: 'D', cats: ['Garfield (Exotic)', 'Munchkin (Short-Leg)'] }
+    ];
+
+    const MODES = [
+      {
+        id: 'classic',
+        name: 'Classic Mode',
+        emoji: '🌿',
+        maxWaves: 10,
+        startCoins: 240,
+        lives: 20,
+        hpMult: 1.08,
+        speedMult: 1.05,
+        atkMult: 1.1,
+        rewardMult: 1.0,
+        regenPct: 0,
+        earlyBoss: false,
+        specialTag: 'Balanced 10-Wave Defense',
+        desc: 'Standard mouse invasion with steady scaling. Great for learning upgrades and earning Fish Treats.',
+        border: 'border-emerald-400/50 hover:bg-emerald-500/15'
+      },
+      {
+        id: 'hard',
+        name: 'Hard Mode',
+        emoji: '⚡',
+        maxWaves: 12,
+        startCoins: 270,
+        lives: 16,
+        hpMult: 1.38,
+        speedMult: 1.28,
+        atkMult: 1.35,
+        rewardMult: 1.45,
+        regenPct: 0,
+        earlyBoss: false,
+        specialTag: '⚡ Turbo Surge + Feral Bites',
+        desc: 'Faster mice, tighter packs, and heavier bites that push your cat HP & Fish healing. +45% rewards!',
+        border: 'border-amber-400/60 hover:bg-amber-500/15'
+      },
+      {
+        id: 'endless',
+        name: 'Endless Mode',
+        emoji: '♾️',
+        maxWaves: Infinity,
+        startCoins: 300,
+        lives: 18,
+        hpMult: 1.28,
+        speedMult: 1.18,
+        atkMult: 1.25,
+        rewardMult: 1.35,
+        regenPct: 0.02,
+        earlyBoss: false,
+        specialTag: '🧬 Endless Mutation + 2%/s Regen',
+        desc: 'Infinite scaling waves where every mouse regenerates 2% HP per second. How far can your pride go?',
+        border: 'border-cyan-400/60 hover:bg-cyan-500/15'
+      },
+      {
+        id: 'nightmare',
+        name: 'Nightmare Mode',
+        emoji: '☠️',
+        maxWaves: 15,
+        startCoins: 340,
+        lives: 12,
+        hpMult: 1.65,
+        speedMult: 1.32,
+        atkMult: 1.75,
+        rewardMult: 2.2,
+        regenPct: 0.015,
+        earlyBoss: true,
+        specialTag: '☠️ Early Bosses + Heavy Bites',
+        desc: 'Mutant & Boss mice arrive early, regen HP, and bite much harder for massive 2.2x rewards!',
+        border: 'border-rose-500/70 hover:bg-rose-500/15'
+      }
+    ];
+
+    const QUESTS = [
+      { id: 'q_t3', unlockTier: 3, rewardCoins: 75,  title: 'Play 3 Lobby Cat Games', desc: 'Complete 3 minigames in the lobby with your cats.', getProgress: s => ({ cur: Math.min(3, s.lobbyGamesCompleted), max: 3 }) },
+      { id: 'q_t4', unlockTier: 4, rewardCoins: 100, title: 'Defeat 30 Mice', desc: 'Defeat 30 mice in battle waves.', getProgress: s => ({ cur: Math.min(30, s.miceDefeated), max: 30 }) },
+      { id: 'q_t5', unlockTier: 5, rewardCoins: 140, title: 'Upgrade Cats 8 Times', desc: 'Evolve placed cats to make them bigger and stronger.', getProgress: s => ({ cur: Math.min(8, s.upgradesDone), max: 8 }) },
+      { id: 'q_t6', unlockTier: 6, rewardCoins: 180, title: 'Score 35 Points in Lobby Games', desc: 'Catch fish, whack mice, bounce yarn, or hop rings.', getProgress: s => ({ cur: Math.min(35, s.lobbyGamePoints), max: 35 }) },
+      { id: 'q_t7', unlockTier: 7, rewardCoins: 240, title: 'Clear 15 Battle Waves', desc: 'Survive and finish 15 total waves across any mode.', getProgress: s => ({ cur: Math.min(15, s.wavesCleared), max: 15 }) },
+      { id: 'q_t8', unlockTier: 8, rewardCoins: 320, title: 'Defeat 120 Mice', desc: 'Become the neighborhood mouse-hunting champion.', getProgress: s => ({ cur: Math.min(120, s.miceDefeated), max: 120 }) },
+      { id: 'q_t9', unlockTier: 9, rewardCoins: 500, title: 'Win 3 Battle Modes', desc: 'Clear all waves of Classic, Hard, or Nightmare Mode 3 times.', getProgress: s => ({ cur: Math.min(3, s.modesWon), max: 3 }) }
+    ];
+
+    // -----------------------------------------------------------------------
+    // 2. PERSISTENT PROGRESS (localStorage)
+    // -----------------------------------------------------------------------
+    const STORAGE_KEY = 'cat_td_3d_progress_v2';
+    const DEFAULT_PROGRESS = {
+      unlockedTiers: [1, 2],
+      claimedQuests: [],
+      lobbyCoins: 100,
+      fish: 5,
+      stats: {
+        lobbyGamesCompleted: 0,
+        lobbyGamePoints: 0,
+        miceDefeated: 0,
+        upgradesDone: 0,
+        wavesCleared: 0,
+        modesWon: 0
+      }
+    };
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_PROGRESS));
+        const parsed = JSON.parse(raw);
+        return {
+          ...JSON.parse(JSON.stringify(DEFAULT_PROGRESS)),
+          ...parsed,
+          stats: { ...DEFAULT_PROGRESS.stats, ...(parsed.stats || {}) }
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_PROGRESS));
+      }
+    }
+    let progress = loadProgress();
+    function saveProgress() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (e) {}
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. WEB AUDIO SYNTHESIS (SFX + CAT MEOWS / PURRS / CHIRPS)
+    // -----------------------------------------------------------------------
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      tone(freq, endFreq, dur, type = 'sine', vol = 0.09) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      }
+      meow(tier = 1, mood = 'happy') {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const pitch = Math.max(0.62, 1.18 - tier * 0.055);
+        const osc = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = mood === 'battle' ? 'sawtooth' : 'triangle';
+        osc2.type = 'sine';
+        if (mood === 'chirp') {
+          osc.frequency.setValueAtTime(520 * pitch, t);
+          osc.frequency.exponentialRampToValueAtTime(980 * pitch, t + 0.11);
+          osc2.frequency.setValueAtTime(1040 * pitch, t);
+          osc2.frequency.exponentialRampToValueAtTime(1400 * pitch, t + 0.11);
+          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+          osc.connect(gain); osc2.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(t); osc2.start(t);
+          osc.stop(t + 0.16); osc2.stop(t + 0.16);
+          return;
+        }
+        const startF = (mood === 'battle' ? 680 : 580) * pitch;
+        const peakF = (mood === 'battle' ? 880 : 790) * pitch;
+        const endF = (mood === 'battle' ? 360 : 410) * pitch;
+        osc.frequency.setValueAtTime(startF, t);
+        osc.frequency.linearRampToValueAtTime(peakF, t + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(endF, t + 0.34);
+        osc2.frequency.setValueAtTime(startF * 2, t);
+        osc2.frequency.exponentialRampToValueAtTime(endF * 1.5, t + 0.34);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(mood === 'battle' ? 0.055 : 0.075, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        osc.connect(gain); osc2.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(t); osc2.start(t);
+        osc.stop(t + 0.38); osc2.stop(t + 0.38);
+      }
+      purr() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(28, t);
+        lfo.frequency.setValueAtTime(14, t);
+        lfoGain.gain.setValueAtTime(0.03, t);
+        gain.gain.setValueAtTime(0.04, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+        lfo.connect(lfoGain); lfoGain.connect(gain.gain);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(t); lfo.start(t);
+        osc.stop(t + 0.58); lfo.stop(t + 0.58);
+      }
+      scratch() { this.tone(920, 240, 0.11, 'sawtooth', 0.06); }
+      coin() { this.tone(880, 1320, 0.12, 'sine', 0.07); }
+      place() { this.tone(240, 520, 0.12, 'triangle', 0.08); }
+      upgrade() { this.tone(420, 960, 0.24, 'triangle', 0.09); }
+      heal() { this.tone(480, 860, 0.18, 'sine', 0.08); }
+      error() { this.tone(200, 110, 0.18, 'square', 0.06); }
+      wave() { this.tone(260, 520, 0.28, 'triangle', 0.09); }
+    }
+    const sfx = new SoundFX();
+
+    // -----------------------------------------------------------------------
+    // 4. PROCEDURAL TEXTURES (Realistic Fur, Stone, Cobblestone)
+    // -----------------------------------------------------------------------
+    function makeFurTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e5e5e5';
+      ctx.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 1400; i++) {
+        const x = Math.random() * 128;
+        const y = Math.random() * 128;
+        const len = 3 + Math.random() * 7;
+        const shade = 195 + Math.floor(Math.random() * 55);
+        ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (Math.random() - 0.5) * 3, y + len);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeStoneTexture(base = '#1e293b', speck = '#334155') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = i % 3 === 0 ? speck : 'rgba(255,255,255,0.035)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 2 + Math.random() * 3);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      return tex;
+    }
+
+    function makePathTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 32) {
+        for (let x = 0; x < 256; x += 32) {
+          const ox = (y / 32) % 2 === 0 ? 0 : 16;
+          ctx.fillStyle = (x + y) % 64 === 0 ? '#475569' : '#3f4f63';
+          ctx.fillRect((x + ox) % 256 + 2, y + 2, 28, 28);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 1);
+      return tex;
+    }
+
+    const furTex = makeFurTexture();
+    const stoneTex = makeStoneTexture('#1e293b', '#2b394d');
+    const lobbyStoneTex = makeStoneTexture('#1f3b32', '#2e5948');
+    const pathTex = makePathTexture();
+
+    // -----------------------------------------------------------------------
+    // 5. THREE.JS SCENE SETUP (ACES Filmic + Hemisphere + Soft Shadows)
+    // -----------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+    scene.fog = new THREE.FogExp2(0x0f172a, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 160);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+    sunLight.position.set(14, 22, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 60;
+    const d = 14;
+    sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    rimLight.position.set(-14, 8, -12);
+    scene.add(rimLight);
+
+    // Camera Orbit State
+    const camState = { yaw: 0.42, pitch: 0.78, dist: 16.5, target: new THREE.Vector3(0, 0.4, 0) };
+    let isDragging = false, dragMoved = false, lastX = 0, lastY = 0;
+
+    function updateCamera() {
+      camState.pitch = Math.max(0.28, Math.min(1.42, camState.pitch));
+      camState.dist = Math.max(7.5, Math.min(30, camState.dist));
+      camera.position.set(
+        camState.target.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.dist,
+        camState.target.y + Math.sin(camState.pitch) * camState.dist,
+        camState.target.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.dist
+      );
+      camera.lookAt(camState.target);
+    }
+    updateCamera();
+
+    // Scene Groups
+    const lobbyGroup = new THREE.Group();
+    const battleGroup = new THREE.Group();
+    scene.add(lobbyGroup);
+    scene.add(battleGroup);
+    battleGroup.visible = false;
+
+    const wireOverlays = [];
+    let showWireframe = false; // Off by default for realistic look
+
+    function addWire(mesh, color = 0x38bdf8, opacity = 0.25) {
+      const geo = new THREE.EdgesGeometry(mesh.geometry);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+      const line = new THREE.LineSegments(geo, mat);
+      line.visible = showWireframe;
+      mesh.add(line);
+      wireOverlays.push(line);
+      return line;
+    }
+
+    function toggleWireframe() {
+      showWireframe = !showWireframe;
+      wireOverlays.forEach(w => { w.visible = showWireframe; });
+      showToast(showWireframe ? 'Wireframe Mesh Overlay ON' : 'Realistic Shaded Mode ON');
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. REALISTIC 3D CAT & MOUSE BUILDERS
+    // -----------------------------------------------------------------------
+    function createCatMesh(tierData) {
+      const group = new THREE.Group();
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: tierData.color,
+        map: furTex,
+        roughness: 0.78,
+        metalness: 0.04
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: tierData.accent,
+        map: furTex,
+        roughness: 0.82,
+        metalness: 0.05
+      });
+      const eyeMat = new THREE.MeshStandardMaterial({
+        color: tierData.eyeColor,
+        emissive: tierData.eyeColor,
+        emissiveIntensity: 0.55,
+        roughness: 0.15
+      });
+      const noseMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 });
+
+      // Smooth Rounded Torso
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 16), baseMat);
+      body.scale.set(0.88, 0.86, 1.18);
+      body.position.set(0, 0.42, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      addWire(body, tierData.eyeColor, 0.22);
+      group.add(body);
+
+      // 4 Paws
+      const pawGeo = new THREE.CylinderGeometry(0.085, 0.075, 0.28, 10);
+      [[-0.18, 0.24], [0.18, 0.24], [-0.18, -0.22], [0.18, -0.22]].forEach(([px, pz]) => {
+        const paw = new THREE.Mesh(pawGeo, accentMat);
+        paw.position.set(px, 0.14, pz);
+        paw.castShadow = true;
+        group.add(paw);
+      });
+
+      // Smooth Sphere Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 18), baseMat);
+      head.position.set(0, 0.86, 0.22);
+      head.castShadow = true;
+      addWire(head, tierData.eyeColor, 0.22);
+      group.add(head);
+
+      // Ears
+      const earGeo = new THREE.ConeGeometry(0.11, 0.26, 12);
+      [-0.17, 0.17].forEach((ex, i) => {
+        const ear = new THREE.Mesh(earGeo, accentMat);
+        ear.position.set(ex, 1.15, 0.2);
+        ear.rotation.z = i === 0 ? 0.22 : -0.22;
+        ear.castShadow = true;
+        group.add(ear);
+      });
+
+      // Eyes
+      const eyeGeo = new THREE.SphereGeometry(0.052, 10, 10);
+      [-0.11, 0.11].forEach(ex => {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.position.set(ex, 0.9, 0.49);
+        group.add(eye);
+      });
+
+      // Pink Nose
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), noseMat);
+      nose.position.set(0, 0.81, 0.52);
+      group.add(nose);
+
+      // Tail
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.55, 10), accentMat);
+      tail.position.set(0, 0.62, -0.48);
+      tail.rotation.x = -0.65;
+      tail.castShadow = true;
+      group.add(tail);
+      group.userData.tail = tail;
+
+      // Golden Crown for 9★ Dragon Li
+      if (tierData.tier === 9) {
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.24, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.4, metalness: 0.8, roughness: 0.2 })
+        );
+        crown.position.set(0, 1.28, 0.2);
+        group.add(crown);
+      }
+
+      // Aura Ring
+      const aura = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.52, 24),
+        new THREE.MeshBasicMaterial({ color: tierData.eyeColor, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.03;
+      group.add(aura);
+      group.userData.aura = aura;
+
+      return group;
+    }
+
+    function createHpBar(width = 0.9) {
+      const wrap = new THREE.Group();
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.11), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.04, 0.07), new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide }));
+      fill.position.z = 0.006;
+      wrap.add(bg);
+      wrap.add(fill);
+      wrap.userData.fill = fill;
+      wrap.userData.width = width - 0.04;
+      return wrap;
+    }
+
+    function updateHpBar(bar, ratio) {
+      const r = Math.max(0.001, Math.min(1, ratio));
+      const fill = bar.userData.fill;
+      fill.scale.x = r;
+      fill.position.x = -(1 - r) * bar.userData.width * 0.5;
+      fill.material.color.setHex(r > 0.55 ? 0x22c55e : r > 0.28 ? 0xfacc15 : 0xef4444);
+    }
+
+    function createMouseEnemy(wave, mode) {
+      const isBoss = wave % 5 === 0 || (mode.earlyBoss && wave >= 3 && wave % 3 === 0);
+      const isMutant = !isBoss && (wave >= 6 || (mode.earlyBoss && wave >= 2));
+      const isArmored = !isBoss && !isMutant && wave >= 3;
+      const scale = isBoss ? 1.75 : isMutant ? 1.25 : isArmored ? 1.12 : 0.95;
+
+      const bodyColor = isBoss ? 0x7f1d1d : isMutant ? 0x4c1d95 : isArmored ? 0x334155 : 0x64748b;
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.72, metalness: isArmored ? 0.35 : 0.05 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.28 * scale, 14, 12), mat);
+      body.scale.set(0.9, 0.78, 1.38);
+      body.position.y = 0.24 * scale;
+      body.castShadow = true;
+      addWire(body, isBoss ? 0xfef08a : 0xf43f5e, 0.25);
+      g.add(body);
+
+      const earGeo = new THREE.SphereGeometry(0.11 * scale, 10, 10);
+      [-0.14 * scale, 0.14 * scale].forEach(ex => {
+        const ear = new THREE.Mesh(earGeo, new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.6 }));
+        ear.position.set(ex, 0.4 * scale, 0.22 * scale);
+        ear.scale.set(1, 1, 0.35);
+        g.add(ear);
+      });
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xfef08a : 0xef4444 });
+      [-0.08 * scale, 0.08 * scale].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035 * scale, 8, 8), eyeMat);
+        eye.position.set(ex, 0.31 * scale, 0.33 * scale);
+        g.add(eye);
+      });
+
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * scale, 0.01 * scale, 0.48 * scale, 8), new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.5 }));
+      tail.position.set(0, 0.2 * scale, -0.42 * scale);
+      tail.rotation.x = Math.PI / 2.2;
+      g.add(tail);
+
+      const hpBar = createHpBar(isBoss ? 1.3 : 0.78);
+      hpBar.position.set(0, 0.68 * scale + 0.22, 0);
+      g.add(hpBar);
+
+      const baseHp = Math.round((45 + wave * 28 + (isBoss ? 220 : isMutant ? 80 : isArmored ? 40 : 0)) * mode.hpMult);
+      const speed = (1.35 + wave * 0.055 + (isBoss ? -0.35 : 0)) * mode.speedMult;
+      const atkDmg = Math.round((7 + wave * 2.4 + (isBoss ? 16 : 0)) * mode.atkMult);
+      const reward = Math.round((14 + wave * 3 + (isBoss ? 55 : 0)) * mode.rewardMult);
+
+      return {
+        mesh: g,
+        hpBar,
+        hp: baseHp,
+        maxHp: baseHp,
+        speed,
+        atkDmg,
+        atkCooldown: 0,
+        reward,
+        isBoss,
+        wpIndex: 0,
+        alive: true
+      };
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. PARTICLES & 3D CLAW SCRATCH VFX
+    // -----------------------------------------------------------------------
+    const particles = [];
+    const slashes = [];
+
+    function spawnParticles(pos, colorHex, count = 10) {
+      const geo = new THREE.SphereGeometry(0.065, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const targetGroup = currentScreen === 'lobby' ? lobbyGroup : battleGroup;
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        targetGroup.add(m);
+        particles.push({
+          mesh: m,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 4.5, 1.5 + Math.random() * 3.5, (Math.random() - 0.5) * 4.5),
+          life: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    function spawnScratchVFX(targetPos, colorHex) {
+      const g = new THREE.Group();
+      g.position.copy(targetPos).add(new THREE.Vector3(0, 0.45, 0));
+      g.lookAt(camera.position);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+      [-0.14, 0, 0.14].forEach(offset => {
+        const arc = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 0.72), mat.clone());
+        arc.position.x = offset;
+        arc.rotation.z = -0.55;
+        g.add(arc);
+      });
+      battleGroup.add(g);
+      slashes.push({ mesh: g, life: 0.24 });
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. LOBBY ISLAND & 5 INTERACTIVE CAT MINIGAMES
+    // -----------------------------------------------------------------------
+    const lobbyFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.5, 9.2, 1.1, 48),
+      new THREE.MeshStandardMaterial({ map: lobbyStoneTex, color: 0x3b8262, roughness: 0.85, metalness: 0.08 })
+    );
+    lobbyFloor.position.y = -0.55;
+    lobbyFloor.receiveShadow = true;
+    addWire(lobbyFloor, 0x34d399, 0.18);
+    lobbyGroup.add(lobbyFloor);
+
+    // Subtle rim ring
+    const lobbyRim = new THREE.Mesh(
+      new THREE.TorusGeometry(8.5, 0.12, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.4 })
+    );
+    lobbyRim.rotation.x = Math.PI / 2;
+    lobbyRim.position.y = 0.02;
+    lobbyGroup.add(lobbyRim);
+
+    // -----------------------------------------------------------------------
+    // LOBBY CARE STATIONS (Litter Box, Cat Bed, Water Bowl, Food Bowl)
+    // -----------------------------------------------------------------------
+    const LOBBY_STATIONS = {
+      litter: new THREE.Vector3(-4.8, 0, -4.2),
+      bed:    new THREE.Vector3(4.9, 0, -4.0),
+      water:  new THREE.Vector3(-5.0, 0, 3.8),
+      food:   new THREE.Vector3(5.0, 0, 3.8)
+    };
+
+    function buildLobbyStations() {
+      // 1. Litter Box (tan sandy tray with high walls)
+      const litterGroup = new THREE.Group();
+      const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.28, 1.35), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7 }));
+      trayBase.position.y = 0.14;
+      trayBase.castShadow = true;
+      trayBase.receiveShadow = true;
+      litterGroup.add(trayBase);
+      const sand = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 1.13), new THREE.MeshStandardMaterial({ color: 0xd6c6a5, roughness: 0.98 }));
+      sand.position.y = 0.18;
+      litterGroup.add(sand);
+      const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.35, 0.06), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+      scoop.position.set(0.82, 0.32, 0.45);
+      scoop.rotation.z = -0.3;
+      litterGroup.add(scoop);
+      litterGroup.position.copy(LOBBY_STATIONS.litter);
+      lobbyGroup.add(litterGroup);
+
+      // 2. Cozy Cat Bed (plush round cushion)
+      const bedGroup = new THREE.Group();
+      const outerBed = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.26, 14, 32), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.92 }));
+      outerBed.rotation.x = Math.PI / 2;
+      outerBed.position.y = 0.24;
+      outerBed.castShadow = true;
+      bedGroup.add(outerBed);
+      const innerPillow = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.85, 0.2, 28), new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.95 }));
+      innerPillow.position.y = 0.12;
+      innerPillow.receiveShadow = true;
+      bedGroup.add(innerPillow);
+      bedGroup.position.copy(LOBBY_STATIONS.bed);
+      lobbyGroup.add(bedGroup);
+
+      // 3. Water Bowl (ceramic bowl with glowing cyan water)
+      const waterGroup = new THREE.Group();
+      const wRim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.52, 0.26, 20), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.2 }));
+      wRim.position.y = 0.13;
+      wRim.castShadow = true;
+      waterGroup.add(wRim);
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.53, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.1 }));
+      water.position.y = 0.17;
+      waterGroup.add(water);
+      waterGroup.position.copy(LOBBY_STATIONS.water);
+      lobbyGroup.add(waterGroup);
+
+      // 4. Food Bowl (warm orange bowl with kibble mound)
+      const foodGroup = new THREE.Group();
+      const fRim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.52, 0.26, 20), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
+      fRim.position.y = 0.13;
+      fRim.castShadow = true;
+      foodGroup.add(fRim);
+      const kibble = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 10), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 }));
+      kibble.scale.set(1, 0.35, 1);
+      kibble.position.y = 0.22;
+      foodGroup.add(kibble);
+      foodGroup.position.copy(LOBBY_STATIONS.food);
+      lobbyGroup.add(foodGroup);
+    }
+    buildLobbyStations();
+
+    const lobbyCats = [];
+    function syncLobbyCats() {
+      lobbyCats.forEach(c => lobbyGroup.remove(c.mesh));
+      lobbyCats.length = 0;
+      progress.unlockedTiers.forEach((tierNum, idx) => {
+        const data = CAT_TIERS[tierNum - 1];
+        const mesh = createCatMesh(data);
+        const angle = (idx / Math.max(1, progress.unlockedTiers.length)) * Math.PI * 2;
+        const r = 2.4 + (idx % 2) * 1.4;
+        mesh.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+        const sc = 0.82 + (tierNum - 1) * 0.045;
+        mesh.scale.setScalar(sc);
+        lobbyGroup.add(mesh);
+        lobbyCats.push({
+          tier: tierNum,
+          mesh,
+          baseScale: sc,
+          target: mesh.position.clone(),
+          wait: Math.random() * 2,
+          phase: Math.random() * 6.28,
+          meowCd: 3 + Math.random() * 5,
+          // Autonomous needs (a mind of their own!)
+          activity: 'wander', // 'wander' | 'eat' | 'drink' | 'sleep' | 'litter'
+          activityTimer: 0,
+          hunger: 20 + Math.random() * 60,
+          thirst: 20 + Math.random() * 60,
+          energy: 30 + Math.random() * 65,
+          bladder: 15 + Math.random() * 55
+        });
+      });
+    }
+
+    // Minigame State
+    const mg = {
+      active: false,
+      type: null,
+      timer: 0,
+      score: 0,
+      spawnCd: 0,
+      laserDot: null,
+      laserPos: new THREE.Vector3(0, 0.12, 0),
+      whackMice: [],
+      fishTreats: [],
+      yarnBalls: [],
+      rings: []
+    };
+
+    function clearMinigameEntities() {
+      if (mg.laserDot) { lobbyGroup.remove(mg.laserDot); mg.laserDot = null; }
+      mg.whackMice.forEach(m => lobbyGroup.remove(m.mesh)); mg.whackMice = [];
+      mg.fishTreats.forEach(f => lobbyGroup.remove(f.mesh)); mg.fishTreats = [];
+      mg.yarnBalls.forEach(y => lobbyGroup.remove(y.mesh)); mg.yarnBalls = [];
+      mg.rings.forEach(r => lobbyGroup.remove(r.mesh)); mg.rings = [];
+    }
+
+    function updateMinigameBanner() {
+      const banner = document.getElementById('minigame-banner');
+      if (!mg.active) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+      const meta = {
+        laser: { title: '🔴 Laser Pointer Chase', hint: 'Move pointer across the island — your cats race to catch it!' },
+        whack: { title: '🐭 Mouse Whack', hint: 'Tap sneaky mice or watch your cats pounce them!' },
+        fish: { title: '🐟 Fish Treat Toss', hint: 'Catch falling fish to earn healing Fish Treats + Coins!' },
+        yarn: { title: '🧶 Yarn Ball Bounce', hint: 'Tap giant neon yarn balls while your cats bat them around!' },
+        ring: { title: '⭕ Ring Hop Dash', hint: 'Your cats dash through neon rings — tap rings for bonus!' }
+      }[mg.type];
+      document.getElementById('mg-title').textContent = meta.title;
+      document.getElementById('mg-hint').textContent = meta.hint;
+      document.getElementById('mg-timer').textContent = Math.max(0, Math.ceil(mg.timer));
+      document.getElementById('mg-score').textContent = mg.score;
+    }
+
+    function startMinigame(type) {
+      closeAllModals();
+      clearMinigameEntities();
+      mg.active = true;
+      mg.type = type;
+      mg.timer = 25;
+      mg.score = 0;
+      mg.spawnCd = 0.2;
+      if (type === 'laser') {
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xff2d55 })
+        );
+        dot.position.set(0, 0.14, 0);
+        lobbyGroup.add(dot);
+        mg.laserDot = dot;
+      }
+      sfx.wave();
+      updateMinigameBanner();
+    }
+
+    function stopMinigame(completed = false) {
+      if (!mg.active) return;
+      mg.active = false;
+      clearMinigameEntities();
+      updateMinigameBanner();
+      if (completed) {
+        progress.stats.lobbyGamesCompleted++;
+        saveProgress();
+        sfx.upgrade();
+        showToast(`Game Over! Score: ${mg.score} — Quests updated!`);
+        updateLobbyHUD();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. BATTLE ARENA, PATH, PADS & STATE
+    // -----------------------------------------------------------------------
+    const WAYPOINTS = [
+      new THREE.Vector3(-8.2, 0, -4.5),
+      new THREE.Vector3(-2.5, 0, -4.5),
+      new THREE.Vector3(-2.5, 0, 2.5),
+      new THREE.Vector3(3.2, 0, 2.5),
+      new THREE.Vector3(3.2, 0, -2.8),
+      new THREE.Vector3(8.2, 0, -2.8)
+    ];
+
+    const PAD_COORDS = [
+      [-5.5, -2.4], [-4.8, -6.2], [-0.4, -2.4], [-0.4, 0.4],
+      [-0.4, 4.4], [1.2, 0.2], [1.2, 4.6], [5.4, 0.6],
+      [5.4, -4.8], [5.4, -0.9], [-4.5, 2.4], [2.4, -4.8]
+    ];
+
+    const battleFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(19, 1.2, 13.5),
+      new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x243044, roughness: 0.88, metalness: 0.08 })
+    );
+    battleFloor.position.y = -0.6;
+    battleFloor.receiveShadow = true;
+    addWire(battleFloor, 0x38bdf8, 0.16);
+    battleGroup.add(battleFloor);
+
+    // Draw Paved Path
+    for (let i = 0; i < WAYPOINTS.length - 1; i++) {
+      const a = WAYPOINTS[i], b = WAYPOINTS[i + 1];
+      const len = a.distanceTo(b);
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(len + 1.05, 0.08, 1.25),
+        new THREE.MeshStandardMaterial({ map: pathTex, color: 0x64748b, roughness: 0.85 })
+      );
+      seg.position.set((a.x + b.x) / 2, 0.02, (a.z + b.z) / 2);
+      if (Math.abs(b.z - a.z) > Math.abs(b.x - a.x)) seg.rotation.y = Math.PI / 2;
+      seg.receiveShadow = true;
+      battleGroup.add(seg);
+    }
+
+    // Build Pads
+    const pads = [];
+    const padGeo = new THREE.CylinderGeometry(0.68, 0.74, 0.12, 24);
+    PAD_COORDS.forEach(([px, pz]) => {
+      const pad = new THREE.Mesh(
+        padGeo,
+        new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x0ea5e9, emissiveIntensity: 0.12, roughness: 0.6 })
+      );
+      pad.position.set(px, 0.06, pz);
+      pad.receiveShadow = true;
+      addWire(pad, 0x22d3ee, 0.25);
+      battleGroup.add(pad);
+      pads.push({ mesh: pad, tower: null });
+    });
+
+    // Range Ring Indicator
+    const rangeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.0, 48),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+    );
+    rangeRing.rotation.x = -Math.PI / 2;
+    rangeRing.visible = false;
+    battleGroup.add(rangeRing);
+
+    let currentScreen = 'lobby';
+    const state = {
+      currentMode: MODES[0],
+      coins: 240,
+      lives: 20,
+      wave: 0,
+      maxWaves: 10,
+      waveActive: false,
+      spawnQueue: [],
+      spawnTimer: 0,
+      speed: 1,
+      ended: false,
+      selectedBuildTier: 1,
+      selectedTower: null,
+      towers: [],
+      enemies: []
+    };
+
+    function enterBattle(mode) {
+      stopMinigame(false);
+      closeAllModals();
+      currentScreen = 'battle';
+      lobbyGroup.visible = false;
+      battleGroup.visible = true;
+      document.getElementById('lobby-hud').classList.add('hidden');
+      document.getElementById('battle-hud').classList.remove('hidden');
+
+      state.towers.forEach(t => battleGroup.remove(t.mesh));
+      state.enemies.forEach(e => battleGroup.remove(e.mesh));
+      pads.forEach(p => { p.tower = null; });
+      state.towers = [];
+      state.enemies = [];
+      state.currentMode = mode;
+      state.coins = mode.startCoins;
+      state.lives = mode.lives;
+      state.wave = 0;
+      state.maxWaves = mode.maxWaves;
+      state.waveActive = false;
+      state.spawnQueue = [];
+      state.ended = false;
+      state.selectedTower = null;
+      rangeRing.visible = false;
+      document.getElementById('inspector').classList.add('hidden');
+      camState.dist = 18.5;
+      camState.pitch = 0.85;
+      camState.yaw = 0;
+      updateCamera();
+      buildDock();
+      updateHUD();
+    }
+
+    function returnToLobby() {
+      currentScreen = 'lobby';
+      battleGroup.visible = false;
+      lobbyGroup.visible = true;
+      document.getElementById('battle-hud').classList.add('hidden');
+      document.getElementById('end-modal').classList.add('hidden');
+      document.getElementById('lobby-hud').classList.remove('hidden');
+      rangeRing.visible = false;
+      camState.dist = 15.5;
+      camState.pitch = 0.72;
+      camState.yaw = 0.42;
+      updateCamera();
+      syncLobbyCats();
+      updateLobbyHUD();
+    }
+
+    // -----------------------------------------------------------------------
+    // 10. TOWER PLACEMENT, UPGRADE, HEAL (FISH) & SELL
+    // -----------------------------------------------------------------------
+    function placeCatOnPad(pad) {
+      const data = CAT_TIERS[state.selectedBuildTier - 1];
+      if (!progress.unlockedTiers.includes(data.tier)) {
+        sfx.error();
+        showToast('Unlock this cat in Quests first!');
+        return;
+      }
+      if (state.coins < data.cost) {
+        sfx.error();
+        showToast(`Need ${data.cost} Coins to place ${data.name}!`);
+        return;
+      }
+      state.coins -= data.cost;
+      const mesh = createCatMesh(data);
+      mesh.position.set(pad.mesh.position.x, 0.12, pad.mesh.position.z);
+      const hpBar = createHpBar(0.92);
+      hpBar.position.set(0, 1.55, 0);
+      mesh.add(hpBar);
+      const baseScale = 0.85 + (data.tier - 1) * 0.08;
+      mesh.scale.setScalar(baseScale);
+      battleGroup.add(mesh);
+
+      const tower = {
+        pad,
+        data,
+        mesh,
+        hpBar,
+        hp: data.hp,
+        maxHp: data.hp,
+        dmg: data.dmg,
+        range: data.range,
+        fireRate: data.fireRate,
+        cooldown: 0,
+        invested: data.cost,
+        scale: baseScale
+      };
+      pad.tower = tower;
+      state.towers.push(tower);
+      spawnParticles(mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)), data.eyeColor, 12);
+      sfx.place();
+      sfx.meow(data.tier, 'happy');
+      selectTower(tower);
+      updateHUD();
+      buildDock();
+    }
+
+    function selectTower(tower) {
+      state.selectedTower = tower;
+      const insp = document.getElementById('inspector');
+      if (!tower) {
+        insp.classList.add('hidden');
+        rangeRing.visible = false;
+        return;
+      }
+      insp.classList.remove('hidden');
+      rangeRing.visible = true;
+      rangeRing.position.set(tower.mesh.position.x, 0.16, tower.mesh.position.z);
+      rangeRing.scale.setScalar(tower.range);
+      document.getElementById('insp-name').textContent = tower.data.name;
+      document.getElementById('insp-stars').textContent = '★'.repeat(tower.data.stars);
+      document.getElementById('insp-hp').textContent = `${Math.max(0, Math.round(tower.hp))} / ${tower.maxHp}`;
+      document.getElementById('insp-dmg').textContent = tower.dmg;
+      document.getElementById('insp-rng').textContent = tower.range.toFixed(1);
+      document.getElementById('insp-sell').textContent = Math.round(tower.invested * 0.7);
+
+      const healBtn = document.getElementById('btn-heal');
+      const healCost = Math.max(1, Math.ceil((tower.maxHp - tower.hp) / 140));
+      document.getElementById('insp-heal-cost').textContent = `${healCost} 🐟`;
+      healBtn.disabled = tower.hp >= tower.maxHp || (progress.fish || 0) < healCost;
+
+      const upBtn = document.getElementById('btn-upgrade');
+      if (tower.data.tier >= 9) {
+        upBtn.disabled = true;
+        upBtn.textContent = '👑 MAX TIER (Dragon Li)';
+      } else {
+        const next = CAT_TIERS[tower.data.tier];
+        const upCost = Math.max(50, Math.round((next.cost - tower.data.cost) * 0.9 + 55));
+        upBtn.disabled = state.coins < upCost;
+        upBtn.innerHTML = `⬆ Evolve to ${next.stars}★ ${next.name} (<span id="insp-up-cost">${upCost}</span> 💰)`;
+      }
+    }
+
+    function upgradeSelectedTower() {
+      const t = state.selectedTower;
+      if (!t || t.data.tier >= 9) return;
+      const next = CAT_TIERS[t.data.tier];
+      const upCost = Math.max(50, Math.round((next.cost - t.data.cost) * 0.9 + 55));
+      if (state.coins < upCost) { sfx.error(); return; }
+      state.coins -= upCost;
+      t.invested += upCost;
+      const pos = t.mesh.position.clone();
+      battleGroup.remove(t.mesh);
+      const newMesh = createCatMesh(next);
+      newMesh.position.copy(pos);
+      const hpBar = createHpBar(1.0);
+      hpBar.position.set(0, 1.6, 0);
+      newMesh.add(hpBar);
+      const newScale = 0.85 + (next.tier - 1) * 0.1;
+      newMesh.scale.setScalar(newScale);
+      battleGroup.add(newMesh);
+
+      t.data = next;
+      t.mesh = newMesh;
+      t.hpBar = hpBar;
+      t.maxHp = Math.round(next.hp * 1.15);
+      t.hp = t.maxHp;
+      t.dmg = Math.round(next.dmg * 1.12);
+      t.range = next.range;
+      t.fireRate = next.fireRate;
+      t.scale = newScale;
+
+      progress.stats.upgradesDone++;
+      saveProgress();
+      spawnParticles(pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xfacc15, 20);
+      sfx.upgrade();
+      sfx.meow(next.tier, 'chirp');
+      showToast(`Evolved into ${next.stars}★ ${next.name}! Bigger & Stronger!`);
+      selectTower(t);
+      updateHUD();
+      buildDock();
+    }
+
+    function healSelectedTower() {
+      const t = state.selectedTower;
+      if (!t || t.hp >= t.maxHp) return;
+      const fishCost = Math.max(1, Math.ceil((t.maxHp - t.hp) / 140));
+      if ((progress.fish || 0) < fishCost) {
+        sfx.error();
+        showToast(`Need ${fishCost} Fish Treats 🐟 to heal ${t.data.name}!`);
+        return;
+      }
+      progress.fish -= fishCost;
+      saveProgress();
+      t.hp = t.maxHp;
+      updateHpBar(t.hpBar, 1);
+      spawnParticles(t.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0x22d3ee, 14);
+      sfx.heal();
+      sfx.purr();
+      selectTower(t);
+      updateHUD();
+      updateLobbyHUD();
+      buildDock();
+    }
+
+    function sellSelectedTower() {
+      const t = state.selectedTower;
+      if (!t) return;
+      state.coins += Math.round(t.invested * 0.7);
+      t.pad.tower = null;
+      battleGroup.remove(t.mesh);
+      state.towers = state.towers.filter(x => x !== t);
+      selectTower(null);
+      updateHUD();
+      buildDock();
+    }
+
+    function startWave() {
+      if (state.waveActive || state.ended) return;
+      state.wave++;
+      state.waveActive = true;
+      const count = 6 + state.wave * 2 + (state.currentMode.id === 'hard' ? 2 : 0);
+      state.spawnQueue = [];
+      for (let i = 0; i < count; i++) state.spawnQueue.push(state.wave);
+      state.spawnTimer = 0.25;
+      sfx.wave();
+      updateHUD();
+      showToast(`Wave ${state.wave} Incoming!`);
+    }
+
+    // -----------------------------------------------------------------------
+    // 11. UI RENDERERS
+    // -----------------------------------------------------------------------
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function openModal(id) {
+      closeAllModals();
+      const m = document.getElementById(id);
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    }
+    function closeAllModals() {
+      ['modal-modes', 'modal-games', 'modal-quests', 'modal-collection'].forEach(id => {
+        const m = document.getElementById(id);
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      });
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-coins').textContent = Math.floor(state.coins);
+      document.getElementById('hud-fish').textContent = Math.floor(progress.fish || 0);
+      document.getElementById('hud-lives').textContent = state.lives;
+      const maxW = state.maxWaves === Infinity ? '∞' : state.maxWaves;
+      document.getElementById('hud-wave').textContent = `${state.wave} / ${maxW}`;
+      document.getElementById('hud-mode-label').textContent = state.currentMode.name.toUpperCase();
+      const wBtn = document.getElementById('btn-wave');
+      wBtn.disabled = state.waveActive || state.ended;
+      wBtn.textContent = state.waveActive ? `Wave ${state.wave}...` : (state.wave === 0 ? '▶ Start Wave' : `▶ Wave ${state.wave + 1}`);
+    }
+
+    function updateLobbyHUD() {
+      document.getElementById('lobby-coins').textContent = Math.floor(progress.lobbyCoins);
+      document.getElementById('lobby-fish').textContent = Math.floor(progress.fish || 0);
+      document.getElementById('lobby-unlock-count').textContent = `${progress.unlockedTiers.length} / 9`;
+      const hasClaim = QUESTS.some(q => !progress.claimedQuests.includes(q.id) && q.getProgress(progress.stats).cur >= q.getProgress(progress.stats).max);
+      document.getElementById('quest-badge').classList.toggle('hidden', !hasClaim);
+    }
+
+    function renderModes() {
+      const grid = document.getElementById('modes-grid');
+      grid.innerHTML = '';
+      MODES.forEach(m => {
+        const btn = document.createElement('button');
+        btn.className = `glass rounded-2xl p-4 text-left border transition cursor-pointer ${m.border}`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-2xl">${m.emoji}</span>
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/10 text-amber-200">${m.rewardMult}x Rewards</span>
+          </div>
+          <div class="text-base font-black text-white">${m.name}</div>
+          <div class="text-[10px] font-black text-cyan-300 mt-0.5">${m.specialTag}</div>
+          <div class="text-[11px] text-purple-200/80 mt-1.5">${m.desc}</div>
+        `;
+        btn.addEventListener('click', () => enterBattle(m));
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderQuests() {
+      const list = document.getElementById('quests-list');
+      list.innerHTML = '';
+      QUESTS.forEach(q => {
+        const p = q.getProgress(progress.stats);
+        const claimed = progress.claimedQuests.includes(q.id);
+        const done = p.cur >= p.max;
+        const pct = Math.round((p.cur / p.max) * 100);
+        const cat = CAT_TIERS[q.unlockTier - 1];
+        const row = document.createElement('div');
+        row.className = `glass rounded-2xl p-3.5 border ${claimed ? 'border-emerald-400/40 opacity-75' : done ? 'border-amber-300/70' : 'border-white/10'}`;
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-black text-white">${q.title}</div>
+              <div class="text-[11px] text-purple-200/80">${q.desc}</div>
+              <div class="text-[10px] font-bold text-amber-300 mt-1">Unlocks: ${cat.stars}★ ${cat.name} + ${q.rewardCoins}💰 + 3🐟</div>
+            </div>
+            <button ${claimed || !done ? 'disabled' : ''} class="rounded-xl px-3 py-1.5 text-xs font-black ${claimed ? 'bg-emerald-500/30 text-emerald-200' : done ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-900 cursor-pointer' : 'bg-white/10 text-purple-200/60'}">
+              ${claimed ? 'Claimed' : done ? 'Claim!' : `${p.cur}/${p.max}`}
+            </button>
+          </div>
+          <div class="w-full h-1.5 bg-black/40 rounded-full mt-2 overflow-hidden">
+            <div class="h-full bg-gradient-to-r from-cyan-400 to-amber-400" style="width:${pct}%"></div>
+          </div>
+        `;
+        if (done && !claimed) {
+          row.querySelector('button').addEventListener('click', () => claimQuest(q.id));
+        }
+        list.appendChild(row);
+      });
+    }
+
+    function claimQuest(questId) {
+      const q = QUESTS.find(item => item.id === questId);
+      if (!q || progress.claimedQuests.includes(q.id)) return;
+      const p = q.getProgress(progress.stats);
+      if (p.cur < p.max) return;
+      progress.claimedQuests.push(q.id);
+      if (!progress.unlockedTiers.includes(q.unlockTier)) {
+        progress.unlockedTiers.push(q.unlockTier);
+        progress.unlockedTiers.sort((a, b) => a - b);
+      }
+      progress.lobbyCoins += q.rewardCoins;
+      progress.fish = (progress.fish || 0) + 3;
+      saveProgress();
+      sfx.upgrade();
+      syncLobbyCats();
+      updateLobbyHUD();
+      renderQuests();
+      renderCollection();
+      const cat = CAT_TIERS[q.unlockTier - 1];
+      document.getElementById('unlock-name').textContent = cat.name;
+      document.getElementById('unlock-stars').textContent = '★'.repeat(cat.stars);
+      document.getElementById('unlock-desc').textContent = `${cat.desc} (+${q.rewardCoins} Coins & +3 Fish Treats!)`;
+      const um = document.getElementById('unlock-modal');
+      um.classList.remove('hidden');
+      um.classList.add('flex');
+    }
+
+    function renderCombatPyramid() {
+      const wrap = document.getElementById('combat-pyramid');
+      if (!wrap) return;
+      wrap.innerHTML = `
+        <div class="text-center pb-2 border-b border-white/10">
+          <div class="text-xs uppercase tracking-[0.22em] text-amber-300 font-black">Felis catus • Combat Index Encyclopedia</div>
+          <div class="text-[11px] text-purple-200/80">Official Cat Power Ranking Pyramid (English Edition)</div>
+        </div>
+      `;
+      COMBAT_PYRAMID.forEach((row, idx) => {
+        const widthPct = Math.min(100, 48 + idx * 10.5);
+        const div = document.createElement('div');
+        div.className = `mx-auto rounded-2xl p-3 border bg-gradient-to-r ${row.color} text-center`;
+        div.style.width = `${widthPct}%`;
+        div.innerHTML = `
+          <div class="text-xs font-black text-white mb-0.5">${row.badge} ${row.rank}</div>
+          <div class="text-[10px] text-purple-100/80 uppercase tracking-wider mb-1.5">${row.subtitle}</div>
+          <div class="flex flex-wrap items-center justify-center gap-1.5">
+            ${row.cats.map(name => `<span class="px-2.5 py-0.5 rounded-full bg-black/35 border border-white/20 text-[11px] font-bold text-white">${name}</span>`).join('')}
+          </div>
+        `;
+        wrap.appendChild(div);
+      });
+    }
+
+    function renderCollection() {
+      renderCombatPyramid();
+      const grid = document.getElementById('collection-grid');
+      grid.innerHTML = '';
+      CAT_TIERS.forEach(c => {
+        const unlocked = progress.unlockedTiers.includes(c.tier);
+        const card = document.createElement('div');
+        card.className = `glass rounded-2xl p-3 border ${unlocked ? 'border-amber-300/40' : 'border-white/10 opacity-55'}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-white">${unlocked ? '🐱' : '🔒'} ${c.name}</span>
+            <span class="text-[10px] text-amber-300 font-bold">${'★'.repeat(c.stars)}</span>
+          </div>
+          <div class="text-[10px] text-purple-200/80 mt-1">${c.desc}</div>
+          <div class="text-[10px] font-bold text-cyan-300 mt-1.5">DMG ${c.dmg} • HP ${c.hp} • Cost ${c.cost}💰</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function buildDock() {
+      const dock = document.getElementById('cat-dock');
+      dock.innerHTML = '';
+      CAT_TIERS.forEach(c => {
+        const unlocked = progress.unlockedTiers.includes(c.tier);
+        const selected = state.selectedBuildTier === c.tier;
+        const canAfford = state.coins >= c.cost;
+        const btn = document.createElement('button');
+        btn.className = `shrink-0 rounded-xl px-2.5 py-1.5 text-left border transition cursor-pointer ${
+          !unlocked ? 'bg-black/40 border-white/10 opacity-45' :
+          selected ? 'bg-purple-500/45 border-cyan-300 shadow-lg scale-105' :
+          canAfford ? 'bg-slate-800/70 border-white/15 hover:border-amber-300/60' : 'bg-slate-900/60 border-white/10 opacity-60'
+        }`;
+        btn.innerHTML = `
+          <div class="text-[9px] text-amber-300 font-bold leading-none">${'★'.repeat(Math.min(5, c.stars))}${c.stars > 5 ? '+' : ''}</div>
+          <div class="text-[11px] font-black text-white whitespace-nowrap">${unlocked ? c.name.split(' ')[0] : 'Locked'}</div>
+          <div class="text-[10px] font-bold text-amber-200">${unlocked ? c.cost + ' 💰' : 'Quest'}</div>
+        `;
+        btn.addEventListener('click', () => {
+          if (!unlocked) { showToast('Complete Quests in the Lobby to unlock this cat!'); return; }
+          state.selectedBuildTier = c.tier;
+          buildDock();
+        });
+        dock.appendChild(btn);
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 12. POINTER & RAYCASTING (ORBIT + PLACE + MINIGAMES)
+    // -----------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function setPointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      isDragging = true;
+      dragMoved = false;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', e => {
+      setPointer(e);
+      if (currentScreen === 'lobby' && mg.active && mg.type === 'laser' && mg.laserDot) {
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(lobbyFloor);
+        if (hits.length > 0) {
+          mg.laserPos.copy(hits[0].point).setY(0.14);
+          mg.laserDot.position.copy(mg.laserPos);
+        }
+      }
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      if (Math.hypot(dx, dy) > 4) dragMoved = true;
+      camState.yaw -= dx * 0.007;
+      camState.pitch += dy * 0.006;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      updateCamera();
+    });
+
+    window.addEventListener('pointerup', e => {
+      const wasClick = isDragging && !dragMoved;
+      isDragging = false;
+      if (!wasClick) return;
+      setPointer(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (currentScreen === 'lobby' && mg.active) {
+        if (mg.type === 'whack') {
+          const hits = raycaster.intersectObjects(mg.whackMice.map(m => m.mesh), true);
+          if (hits.length > 0) {
+            const hitObj = hits[0].object;
+            const idx = mg.whackMice.findIndex(m => m.mesh === hitObj || m.mesh.children.includes(hitObj));
+            if (idx >= 0) {
+              const wm = mg.whackMice[idx];
+              spawnParticles(wm.mesh.position.clone(), 0xfacc15, 10);
+              lobbyGroup.remove(wm.mesh);
+              mg.whackMice.splice(idx, 1);
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 4;
+              saveProgress();
+              sfx.coin();
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          }
+          return;
+        }
+        if (mg.type === 'fish') {
+          const hits = raycaster.intersectObjects(mg.fishTreats.map(f => f.mesh));
+          if (hits.length > 0) {
+            const idx = mg.fishTreats.findIndex(f => f.mesh === hits[0].object);
+            if (idx >= 0) {
+              const ft = mg.fishTreats[idx];
+              spawnParticles(ft.mesh.position.clone(), 0x22d3ee, 10);
+              lobbyGroup.remove(ft.mesh);
+              mg.fishTreats.splice(idx, 1);
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 5;
+              progress.fish = (progress.fish || 0) + 1;
+              saveProgress();
+              sfx.coin();
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          }
+          return;
+        }
+        if (mg.type === 'yarn') {
+          const hits = raycaster.intersectObjects(mg.yarnBalls.map(y => y.mesh));
+          if (hits.length > 0) {
+            const yb = mg.yarnBalls.find(y => y.mesh === hits[0].object);
+            if (yb) {
+              yb.vel.y = 4.8;
+              yb.vel.x = (Math.random() - 0.5) * 6;
+              yb.vel.z = (Math.random() - 0.5) * 6;
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 3;
+              saveProgress();
+              spawnParticles(yb.mesh.position.clone(), 0xf472b6, 8);
+              sfx.coin();
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          }
+          return;
+        }
+        if (mg.type === 'ring') {
+          const hits = raycaster.intersectObjects(mg.rings.map(r => r.mesh));
+          if (hits.length > 0) {
+            const idx = mg.rings.findIndex(r => r.mesh === hits[0].object);
+            if (idx >= 0) {
+              const rg = mg.rings[idx];
+              spawnParticles(rg.mesh.position.clone(), 0x34d399, 10);
+              lobbyGroup.remove(rg.mesh);
+              mg.rings.splice(idx, 1);
+              mg.score += 2;
+              progress.stats.lobbyGamePoints += 2;
+              progress.lobbyCoins += 6;
+              saveProgress();
+              sfx.coin();
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          }
+          return;
+        }
+      }
+
+      if (currentScreen === 'battle') {
+        const hits = raycaster.intersectObjects(pads.map(p => p.mesh));
+        if (hits.length > 0) {
+          const pad = pads.find(p => p.mesh === hits[0].object);
+          if (pad) {
+            if (pad.tower) selectTower(pad.tower);
+            else placeCatOnPad(pad);
+          }
+        } else {
+          selectTower(null);
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('wheel', e => {
+      camState.dist += e.deltaY * 0.012;
+      updateCamera();
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -----------------------------------------------------------------------
+    // 13. MAIN ANIMATION LOOP
+    // -----------------------------------------------------------------------
+    const clock = new THREE.Clock();
+
+    function endBattle(won) {
+      state.ended = true;
+      state.waveActive = false;
+      if (won) {
+        progress.stats.modesWon++;
+        progress.lobbyCoins += 120;
+        progress.fish = (progress.fish || 0) + 4;
+        saveProgress();
+      }
+      document.getElementById('end-emoji').textContent = won ? '🏆' : '😿';
+      document.getElementById('end-title').textContent = won ? 'Victory!' : 'Defeat!';
+      document.getElementById('end-desc').textContent = won
+        ? `You cleared ${state.currentMode.name}! (+120 Lobby Coins & +4 Fish Treats)`
+        : `The mice overwhelmed your pride on Wave ${state.wave}. Try upgrading earlier!`;
+      const m = document.getElementById('end-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, clock.getDelta());
+      const dt = currentScreen === 'battle' ? rawDt * state.speed : rawDt;
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= rawDt;
+        p.vel.y -= 9.5 * rawDt;
+        p.mesh.position.addScaledVector(p.vel, rawDt);
+        if (p.life <= 0) {
+          p.mesh.parent && p.mesh.parent.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // Update claw slashes
+      for (let i = slashes.length - 1; i >= 0; i--) {
+        const s = slashes[i];
+        s.life -= rawDt;
+        s.mesh.scale.addScalar(rawDt * 2.8);
+        s.mesh.children.forEach(c => { c.material.opacity = Math.max(0, s.life * 4); });
+        if (s.life <= 0) {
+          battleGroup.remove(s.mesh);
+          slashes.splice(i, 1);
+        }
+      }
+
+      // LOBBY UPDATE
+      if (currentScreen === 'lobby') {
+        if (mg.active) {
+          mg.timer -= rawDt;
+          mg.spawnCd -= rawDt;
+          if (mg.timer <= 0) { stopMinigame(true); }
+          else {
+            updateMinigameBanner();
+            if (mg.type === 'whack' && mg.spawnCd <= 0 && mg.whackMice.length < 4) {
+              mg.spawnCd = 1.1;
+              const m = new THREE.Group();
+              const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+              body.position.y = 0.25;
+              m.add(body);
+              const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 5;
+              m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+              lobbyGroup.add(m);
+              mg.whackMice.push({ mesh: m, life: 4.5 });
+            }
+            if (mg.type === 'fish' && mg.spawnCd <= 0 && mg.fishTreats.length < 5) {
+              mg.spawnCd = 0.95;
+              const fm = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.32, 1),
+                new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.45 })
+              );
+              const a = Math.random() * Math.PI * 2, r = Math.random() * 5.5;
+              fm.position.set(Math.cos(a) * r, 5.5, Math.sin(a) * r);
+              lobbyGroup.add(fm);
+              mg.fishTreats.push({ mesh: fm });
+            }
+            if (mg.type === 'yarn' && mg.spawnCd <= 0 && mg.yarnBalls.length < 3) {
+              mg.spawnCd = 1.5;
+              const ym = new THREE.Mesh(
+                new THREE.SphereGeometry(0.45, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xbe185d, emissiveIntensity: 0.25, roughness: 0.9 })
+              );
+              ym.position.set((Math.random() - 0.5) * 6, 3.2, (Math.random() - 0.5) * 6);
+              lobbyGroup.add(ym);
+              mg.yarnBalls.push({ mesh: ym, vel: new THREE.Vector3((Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3) });
+            }
+            if (mg.type === 'ring' && mg.spawnCd <= 0 && mg.rings.length < 3) {
+              mg.spawnCd = 1.4;
+              const rm = new THREE.Mesh(
+                new THREE.TorusGeometry(0.7, 0.1, 12, 24),
+                new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.65 })
+              );
+              const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * 5;
+              rm.position.set(Math.cos(a) * r, 0.85, Math.sin(a) * r);
+              lobbyGroup.add(rm);
+              mg.rings.push({ mesh: rm });
+            }
+          }
+
+          // Update falling fish
+          for (let i = mg.fishTreats.length - 1; i >= 0; i--) {
+            const ft = mg.fishTreats[i];
+            ft.mesh.position.y -= 1.45 * rawDt;
+            ft.mesh.rotation.y += rawDt * 2.5;
+            if (ft.mesh.position.y < 0.1) { lobbyGroup.remove(ft.mesh); mg.fishTreats.splice(i, 1); }
+          }
+          // Update bouncing yarn
+          mg.yarnBalls.forEach(yb => {
+            yb.vel.y -= 9.2 * rawDt;
+            yb.mesh.position.addScaledVector(yb.vel, rawDt);
+            if (yb.mesh.position.y < 0.45) { yb.mesh.position.y = 0.45; yb.vel.y = Math.abs(yb.vel.y) * 0.72; }
+            const d = Math.hypot(yb.mesh.position.x, yb.mesh.position.z);
+            if (d > 7.4) { yb.vel.x *= -0.8; yb.vel.z *= -0.8; }
+          });
+          // Update whack mice
+          for (let i = mg.whackMice.length - 1; i >= 0; i--) {
+            mg.whackMice[i].life -= rawDt;
+            if (mg.whackMice[i].life <= 0) { lobbyGroup.remove(mg.whackMice[i].mesh); mg.whackMice.splice(i, 1); }
+          }
+        }
+
+        // Lobby Cats Wander & Actively Play Minigames
+        lobbyCats.forEach(c => {
+          c.phase += rawDt * 5;
+          c.meowCd -= rawDt;
+          if (c.meowCd <= 0 && !mg.active) {
+            c.meowCd = 8 + Math.random() * 10;
+            if (Math.random() < 0.35) sfx.meow(c.tier, 'happy');
+          }
+          if (mg.active && mg.type === 'laser' && mg.laserDot) {
+            c.target.copy(mg.laserPos);
+            if (c.mesh.position.distanceTo(mg.laserPos) < 0.9) {
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 2;
+              saveProgress();
+              sfx.meow(c.tier, 'chirp');
+              mg.laserPos.set((Math.random() - 0.5) * 9, 0.14, (Math.random() - 0.5) * 9);
+              mg.laserDot.position.copy(mg.laserPos);
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          } else if (mg.active && mg.type === 'whack' && mg.whackMice.length > 0) {
+            const wm = mg.whackMice[0];
+            c.target.copy(wm.mesh.position);
+            if (c.mesh.position.distanceTo(wm.mesh.position) < 0.95) {
+              spawnParticles(wm.mesh.position.clone(), 0xfacc15, 8);
+              lobbyGroup.remove(wm.mesh);
+              mg.whackMice.shift();
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 3;
+              saveProgress();
+              sfx.meow(c.tier, 'chirp');
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          } else if (mg.active && mg.type === 'fish' && mg.fishTreats.length > 0) {
+            const ft = mg.fishTreats[0];
+            c.target.set(ft.mesh.position.x, 0, ft.mesh.position.z);
+            if (Math.hypot(c.mesh.position.x - ft.mesh.position.x, c.mesh.position.z - ft.mesh.position.z) < 1.0 && ft.mesh.position.y < 1.55) {
+              spawnParticles(ft.mesh.position.clone(), 0x22d3ee, 8);
+              lobbyGroup.remove(ft.mesh);
+              mg.fishTreats.shift();
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 4;
+              progress.fish = (progress.fish || 0) + 1;
+              saveProgress();
+              sfx.coin();
+              sfx.meow(c.tier, 'chirp');
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          } else if (mg.active && mg.type === 'yarn' && mg.yarnBalls.length > 0) {
+            const yb = mg.yarnBalls[0];
+            c.target.set(yb.mesh.position.x, 0, yb.mesh.position.z);
+            if (c.mesh.position.distanceTo(c.target) < 1.1) {
+              yb.vel.y = 4.2;
+              yb.vel.x = (Math.random() - 0.5) * 6;
+              yb.vel.z = (Math.random() - 0.5) * 6;
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 2;
+              saveProgress();
+              sfx.meow(c.tier, 'chirp');
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          } else if (mg.active && mg.type === 'ring' && mg.rings.length > 0) {
+            const rg = mg.rings[0];
+            c.target.set(rg.mesh.position.x, 0, rg.mesh.position.z);
+            if (c.mesh.position.distanceTo(c.target) < 1.05) {
+              spawnParticles(rg.mesh.position.clone(), 0x34d399, 10);
+              lobbyGroup.remove(rg.mesh);
+              mg.rings.shift();
+              mg.score++;
+              progress.stats.lobbyGamePoints++;
+              progress.lobbyCoins += 4;
+              saveProgress();
+              sfx.meow(c.tier, 'chirp');
+              updateLobbyHUD();
+              updateMinigameBanner();
+            }
+          } else {
+            // Autonomous Cat AI: needs tick independently so cats have a mind of their own
+            if (c.activity === 'wander') {
+              c.hunger  = Math.min(100, c.hunger  + rawDt * 2.1);
+              c.thirst  = Math.min(100, c.thirst  + rawDt * 2.4);
+              c.energy  = Math.max(0,   c.energy  - rawDt * 1.6);
+              c.bladder = Math.min(100, c.bladder + rawDt * 1.8);
+
+              if (c.activityTimer > 0) {
+                c.activityTimer -= rawDt;
+              } else if (c.bladder >= 82) {
+                c.activity = 'litter';
+                c.target.copy(LOBBY_STATIONS.litter).add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0, (Math.random() - 0.5) * 0.4));
+                c.activityTimer = 3.2;
+              } else if (c.hunger >= 78) {
+                c.activity = 'eat';
+                c.target.copy(LOBBY_STATIONS.food).add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0, 0.95));
+                c.activityTimer = 3.5;
+              } else if (c.thirst >= 78) {
+                c.activity = 'drink';
+                c.target.copy(LOBBY_STATIONS.water).add(new THREE.Vector3((Math.random() - 0.5) * 0.9, 0, 0.95));
+                c.activityTimer = 3.2;
+              } else if (c.energy <= 20) {
+                c.activity = 'sleep';
+                c.target.copy(LOBBY_STATIONS.bed).add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0, (Math.random() - 0.5) * 0.7));
+                c.activityTimer = 5.5;
+              } else {
+                c.wait -= rawDt;
+                if (c.wait <= 0) {
+                  c.wait = 2 + Math.random() * 3.5;
+                  const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 5.2;
+                  c.target.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+                }
+              }
+            }
+          }
+
+          const dir = c.target.clone().sub(c.mesh.position);
+          dir.y = 0;
+          const dist = dir.length();
+          if (dist > 0.14) {
+            dir.normalize();
+            const spd = mg.active ? 4.4 : 1.75;
+            c.mesh.position.addScaledVector(dir, Math.min(dist, spd * rawDt));
+            c.mesh.lookAt(c.mesh.position.x + dir.x, c.mesh.position.y, c.mesh.position.z + dir.z);
+            c.mesh.position.y = Math.abs(Math.sin(c.phase * 1.4)) * 0.16;
+            c.mesh.scale.set(c.baseScale, c.baseScale, c.baseScale);
+          } else {
+            // Perform station activity when arrived
+            if (!mg.active && c.activity !== 'wander') {
+              c.activityTimer -= rawDt;
+              if (c.activity === 'eat') {
+                c.mesh.position.y = Math.abs(Math.sin(c.phase * 2.2)) * 0.05;
+                if (c.activityTimer <= 0) { c.hunger = 0; c.activity = 'wander'; c.activityTimer = 2.0; sfx.meow(c.tier, 'chirp'); }
+              } else if (c.activity === 'drink') {
+                c.mesh.position.y = Math.abs(Math.sin(c.phase * 2.6)) * 0.04;
+                if (c.activityTimer <= 0) { c.thirst = 0; c.activity = 'wander'; c.activityTimer = 2.0; }
+              } else if (c.activity === 'litter') {
+                c.mesh.position.y = 0.08;
+                if (c.activityTimer <= 0) { c.bladder = 0; c.activity = 'wander'; c.activityTimer = 2.0; }
+              } else if (c.activity === 'sleep') {
+                // Curled down softly breathing on the bed
+                c.mesh.position.y = 0.06;
+                const breath = 1 + Math.sin(c.phase * 0.5) * 0.05;
+                c.mesh.scale.set(c.baseScale * 1.06, c.baseScale * 0.72 * breath, c.baseScale * 1.06);
+                if (Math.random() < 0.002) sfx.purr();
+                if (c.activityTimer <= 0) { c.energy = 100; c.activity = 'wander'; c.activityTimer = 2.5; c.mesh.scale.setScalar(c.baseScale); }
+              }
+            } else {
+              c.mesh.position.y = 0;
+              c.mesh.scale.setScalar(c.baseScale);
+            }
+          }
+          if (c.mesh.userData.tail) c.mesh.userData.tail.rotation.z = Math.sin(c.phase) * (c.activity === 'sleep' ? 0.08 : 0.35);
+        });
+      }
+
+      // BATTLE UPDATE
+      if (currentScreen === 'battle' && !state.ended) {
+        if (state.spawnQueue.length > 0) {
+          state.spawnTimer -= dt;
+          if (state.spawnTimer <= 0) {
+            const w = state.spawnQueue.shift();
+            const enemy = createMouseEnemy(w, state.currentMode);
+            enemy.mesh.position.copy(WAYPOINTS[0]);
+            battleGroup.add(enemy.mesh);
+            state.enemies.push(enemy);
+            state.spawnTimer = state.currentMode.id === 'hard' ? 0.62 : 0.85;
+          }
+        }
+
+        // Update Enemies
+        for (let i = state.enemies.length - 1; i >= 0; i--) {
+          const e = state.enemies[i];
+          if (!e.alive) { state.enemies.splice(i, 1); continue; }
+          e.hpBar.lookAt(camera.position);
+
+          // Special mode regen
+          if (state.currentMode.regenPct > 0 && e.hp < e.maxHp) {
+            e.hp = Math.min(e.maxHp, e.hp + e.maxHp * state.currentMode.regenPct * dt);
+            updateHpBar(e.hpBar, e.hp / e.maxHp);
+          }
+
+          // Move along waypoints
+          const wp = WAYPOINTS[e.wpIndex + 1];
+          if (!wp) {
+            state.lives -= e.isBoss ? 3 : 1;
+            battleGroup.remove(e.mesh);
+            state.enemies.splice(i, 1);
+            updateHUD();
+            if (state.lives <= 0) endBattle(false);
+            continue;
+          }
+          const dir = wp.clone().sub(e.mesh.position);
+          dir.y = 0;
+          const dist = dir.length();
+          if (dist < 0.15) {
+            e.wpIndex++;
+          } else {
+            dir.normalize();
+            e.mesh.position.addScaledVector(dir, e.speed * dt);
+            e.mesh.lookAt(e.mesh.position.x + dir.x, e.mesh.position.y, e.mesh.position.z + dir.z);
+          }
+
+          // Mice bite nearby cats!
+          e.atkCooldown -= dt;
+          if (e.atkCooldown <= 0 && state.towers.length > 0) {
+            const victim = state.towers.find(t => t.mesh.position.distanceTo(e.mesh.position) < 2.25);
+            if (victim) {
+              e.atkCooldown = 1.35;
+              victim.hp -= e.atkDmg;
+              updateHpBar(victim.hpBar, victim.hp / victim.maxHp);
+              spawnParticles(victim.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xef4444, 5);
+              if (state.selectedTower === victim) selectTower(victim);
+              if (victim.hp <= 0) {
+                victim.pad.tower = null;
+                battleGroup.remove(victim.mesh);
+                state.towers = state.towers.filter(x => x !== victim);
+                if (state.selectedTower === victim) selectTower(null);
+                sfx.error();
+                showToast(`${victim.data.name} was knocked out by mice!`);
+              }
+            }
+          }
+        }
+
+        // Update Cats (Scratch Attacks)
+        state.towers.forEach(t => {
+          t.hpBar.lookAt(camera.position);
+          if (t.mesh.userData.tail) t.mesh.userData.tail.rotation.z = Math.sin(clock.elapsedTime * 5 + t.data.tier) * 0.3;
+          t.cooldown -= dt;
+          if (t.cooldown <= 0 && state.enemies.length > 0) {
+            let target = null, bestDist = t.range;
+            for (const e of state.enemies) {
+              if (!e.alive) continue;
+              const d = t.mesh.position.distanceTo(e.mesh.position);
+              if (d <= bestDist) { bestDist = d; target = e; }
+            }
+            if (target) {
+              t.cooldown = 1 / t.fireRate;
+              t.mesh.lookAt(target.mesh.position.x, t.mesh.position.y, target.mesh.position.z);
+              spawnScratchVFX(target.mesh.position, t.data.eyeColor);
+              sfx.scratch();
+              if (Math.random() < 0.28) sfx.meow(t.data.tier, 'battle');
+              target.hp -= t.dmg;
+              updateHpBar(target.hpBar, target.hp / target.maxHp);
+              if (target.hp <= 0) {
+                target.alive = false;
+                state.coins += target.reward;
+                progress.stats.miceDefeated++;
+                if (target.isBoss || Math.random() < 0.28) {
+                  progress.fish = (progress.fish || 0) + (target.isBoss ? 2 : 1);
+                }
+                saveProgress();
+                spawnParticles(target.mesh.position.clone().add(new THREE.Vector3(0, 0.3, 0)), target.isBoss ? 0xfacc15 : 0x22d3ee, target.isBoss ? 22 : 10);
+                battleGroup.remove(target.mesh);
+                sfx.coin();
+                updateHUD();
+                updateLobbyHUD();
+                buildDock();
+              }
+            }
+          }
+        });
+
+        // Wave Clear Check
+        if (state.waveActive && state.spawnQueue.length === 0 && state.enemies.length === 0) {
+          state.waveActive = false;
+          state.coins += 45 + state.wave * 10;
+          progress.stats.wavesCleared++;
+          saveProgress();
+          updateHUD();
+          buildDock();
+          showToast(`Wave ${state.wave} Cleared! +${45 + state.wave * 10} Coins`);
+          if (state.wave >= state.maxWaves) endBattle(true);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // -----------------------------------------------------------------------
+    // 14. EVENT LISTENERS & INIT
+    // -----------------------------------------------------------------------
+    window.addEventListener('load', () => {
+      document.getElementById('nav-play').addEventListener('click', () => { renderModes(); openModal('modal-modes'); });
+      document.getElementById('nav-games').addEventListener('click', () => openModal('modal-games'));
+      document.getElementById('nav-quests').addEventListener('click', () => { renderQuests(); openModal('modal-quests'); });
+      document.getElementById('nav-collection').addEventListener('click', () => { renderCollection(); openModal('modal-collection'); });
+
+      document.getElementById('btn-buy-fish').addEventListener('click', () => {
+        if (progress.lobbyCoins < 20) {
+          sfx.error();
+          showToast('Need 20 Lobby Coins to buy 2 Fish Treats!');
+          return;
+        }
+        progress.lobbyCoins -= 20;
+        progress.fish = (progress.fish || 0) + 2;
+        saveProgress();
+        sfx.coin();
+        showToast('Bought +2 Fish Treats 🐟 for healing cats!');
+        updateLobbyHUD();
+        updateHUD();
+      });
+
+      document.getElementById('tab-col-units').addEventListener('click', () => {
+        document.getElementById('collection-grid').classList.remove('hidden');
+        document.getElementById('combat-pyramid').classList.add('hidden');
+        document.getElementById('tab-col-units').classList.add('bg-purple-500/40', 'border-purple-300/70');
+        document.getElementById('tab-col-pyramid').classList.remove('bg-amber-500/30', 'border-amber-300/70');
+      });
+      document.getElementById('tab-col-pyramid').addEventListener('click', () => {
+        document.getElementById('collection-grid').classList.add('hidden');
+        document.getElementById('combat-pyramid').classList.remove('hidden');
+        document.getElementById('tab-col-pyramid').classList.add('bg-amber-500/30', 'border-amber-300/70');
+        document.getElementById('tab-col-units').classList.remove('bg-purple-500/40', 'border-purple-300/70');
+      });
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', closeAllModals);
+      });
+      document.querySelectorAll('[data-game]').forEach(btn => {
+        btn.addEventListener('click', () => startMinigame(btn.getAttribute('data-game')));
+      });
+
+      document.getElementById('mg-stop').addEventListener('click', () => stopMinigame(false));
+      document.getElementById('lobby-btn-wire').addEventListener('click', toggleWireframe);
+      document.getElementById('btn-wire').addEventListener('click', toggleWireframe);
+
+      const toggleMute = () => {
+        sfx.muted = !sfx.muted;
+        const icon = sfx.muted ? '🔇' : '🔊';
+        document.getElementById('lobby-btn-mute').textContent = icon;
+        document.getElementById('btn-mute').textContent = icon;
+      };
+      document.getElementById('lobby-btn-mute').addEventListener('click', toggleMute);
+      document.getElementById('btn-mute').addEventListener('click', toggleMute);
+
+      document.getElementById('btn-demo-unlock').addEventListener('click', () => {
+        progress.unlockedTiers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        progress.fish = Math.max(progress.fish || 0, 15);
+        saveProgress();
+        syncLobbyCats();
+        updateLobbyHUD();
+        renderQuests();
+        renderCollection();
+        showToast('All 9 Cat Tiers Unlocked + 15 Fish Treats!');
+      });
+
+      document.getElementById('btn-reset-progress').addEventListener('click', () => {
+        progress = JSON.parse(JSON.stringify(DEFAULT_PROGRESS));
+        saveProgress();
+        syncLobbyCats();
+        updateLobbyHUD();
+        renderQuests();
+        renderCollection();
+        showToast('Progress reset to 1★ & 2★ starter cats.');
+      });
+
+      document.getElementById('btn-to-lobby').addEventListener('click', returnToLobby);
+      document.getElementById('btn-wave').addEventListener('click', startWave);
+      document.getElementById('btn-speed').addEventListener('click', () => {
+        state.speed = state.speed === 1 ? 2 : 1;
+        document.getElementById('btn-speed').textContent = `${state.speed}x`;
+      });
+      document.getElementById('btn-upgrade').addEventListener('click', upgradeSelectedTower);
+      document.getElementById('btn-heal').addEventListener('click', healSelectedTower);
+      document.getElementById('btn-sell').addEventListener('click', sellSelectedTower);
+
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        document.getElementById('end-modal').classList.add('hidden');
+        enterBattle(state.currentMode);
+      });
+      document.getElementById('btn-end-lobby').addEventListener('click', returnToLobby);
+      document.getElementById('btn-unlock-ok').addEventListener('click', () => {
+        document.getElementById('unlock-modal').classList.add('hidden');
+      });
+
+      syncLobbyCats();
+      updateLobbyHUD();
+      animate();
+    });
+  </script>
+</body>
+</html>
